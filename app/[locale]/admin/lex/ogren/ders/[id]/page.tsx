@@ -68,8 +68,9 @@ export default function LessonPage() {
   async function run(p: PromiseLike<string>, ok = '') {
     setBusy(true); setError(''); setMsg('')
     const m = await p
-    if (m) setError(m); else if (ok) setMsg(ok)
+    // Önce yenile, sonra yaz: apply() hata alanını yükleme sonucuyla ezer
     await reload()
+    if (m) setError(m); else if (ok) setMsg(ok)
     setBusy(false)
   }
 
