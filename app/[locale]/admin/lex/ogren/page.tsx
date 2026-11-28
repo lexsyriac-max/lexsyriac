@@ -74,7 +74,7 @@ export default function LearningPage() {
         <div className="card" style={ui.card}>Henüz ünite yok.</div>
       ) : units.map((u, i) => (
         <UnitCard key={u.id} unit={u} index={i} count={units.length} locale={locale}
-          canWrite={!!role} canEdit={editor} busy={busy}
+          canWrite={!!role} canEdit={editor} canDelete={role === 'admin'} busy={busy}
           onMove={(d) => run(reorder('unit', moved(units, i, d).map((x) => x.id)))}
           onRun={run} />
       ))}
@@ -106,8 +106,8 @@ export default function LearningPage() {
   )
 }
 
-function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, busy, onMove, onRun }: {
-  unit: Unit; index: number; count: number; locale: string; canWrite: boolean; canEdit: boolean; busy: boolean
+function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, canDelete, busy, onMove, onRun }: {
+  unit: Unit; index: number; count: number; locale: string; canWrite: boolean; canEdit: boolean; canDelete: boolean; busy: boolean
   onMove: (d: -1 | 1) => void; onRun: (p: PromiseLike<string>) => Promise<void>
 }) {
   const [edit, setEdit] = useState(false)
@@ -121,6 +121,13 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, busy, onMo
       title_tr: d.title_tr.trim(), title_en: d.title_en.trim() || null, level: d.level.trim() || null, slug,
       description: d.description.trim() || null, source_note: d.source_note.trim() || null,
     }).eq('id', u.id).then(({ error: e }) => { if (!e) setEdit(false); return learningError(e) }))
+  }
+  function remove() {
+    const n = u.lesson.length
+    if (!confirm(n ? `Ünite, ${n} dersi ve onların içerik ve alıştırmalarıyla birlikte silinecek. Sözlük kayıtları silinmez. Emin misiniz?`
+      : 'Ünite silinecek. Emin misiniz?')) return Promise.resolve()
+    return onRun(lexDb().from('unit').delete().eq('id', u.id).select('id').single()
+      .then(({ error: e }) => e ? (e.code === 'PGRST116' ? 'Silinemedi: silme yalnız admin yetkisiyle yapılır.' : learningError(e)) : ''))
   }
   function addLesson() {
     if (!newLesson.trim()) return Promise.resolve()
@@ -156,7 +163,10 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, busy, onMo
           <div style={{ gridColumn: '1 / -1' }}>
             <Field label="Kaynak / telif notu"><input className="input" value={d.source_note} onChange={(e) => setD({ ...d, source_note: e.target.value })} /></Field>
           </div>
-          <div><button className="btn btn-primary btn-sm" onClick={save} disabled={busy}>Kaydet</button></div>
+          <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.5rem' }}>
+            <button className="btn btn-primary btn-sm" onClick={save} disabled={busy}>Kaydet</button>
+            {canDelete && <button className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto', color: 'var(--color-danger)' }} onClick={remove} disabled={busy}>Üniteyi sil</button>}
+          </div>
         </div>
       )}
 
