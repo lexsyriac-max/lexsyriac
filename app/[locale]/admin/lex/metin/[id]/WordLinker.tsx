@@ -129,7 +129,7 @@ export function WordLinker({ word, lineIds, canWrite, locale, onClose, onRun }: 
           )}
 
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <input className="input" dir={isSyriac(term) ? 'rtl' : 'ltr'} style={{ flex: '1 1 200px', ...ui.syrInput }} value={term}
+            <input className={`input ${syrCls}`} dir={isSyriac(term) ? 'rtl' : 'ltr'} style={{ flex: '1 1 200px', ...ui.syrInput }} value={term}
               onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search() }} />
             <label style={{ ...muted, display: 'inline-flex', gap: '0.3rem', alignItems: 'center' }}>
               <input type="checkbox" checked={exact} onChange={(e) => { setExact(e.target.checked); search(term, e.target.checked) }} /> tam eşleşme

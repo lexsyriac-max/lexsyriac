@@ -33,6 +33,7 @@ const NAV_GROUPS: NavGroup[] = [
     { path: '/admin/lex/kaynak', label: 'Kaynaklar' },
   ]},
   { label: 'Dilbilgisi', items: [
+    { path: '/admin/lex/dilbilgisi', label: 'Konular' },
     { path: '/admin/lex/paradigma', label: 'Çekim sınıfları' },
   ]},
   { label: 'Öğren', items: [

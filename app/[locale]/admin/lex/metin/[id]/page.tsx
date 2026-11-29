@@ -90,7 +90,8 @@ export default function PassagePage() {
   const byLine = useMemo(() => {
     const m = new Map<number, string[]>()
     for (const p of data?.problems ?? []) {
-      if (p.line_seq === null) continue
+      // "Türkçe çeviri yok" satır görünümünde zaten yazılı (LineCard)
+      if (p.line_seq === null || (p.word_seq === null && p.problem === 'Türkçe çeviri yok')) continue
       const t = p.word_seq === null ? p.problem : `${p.word_seq + 1}. kelime: ${p.problem}`
       m.set(p.line_seq, [...(m.get(p.line_seq) ?? []), t])
     }

@@ -32,7 +32,12 @@ export default function AlphabetPage() {
 
   useEffect(() => {
     myLexRole().then(setRole)
-    fetchSigns().then(apply)
+    fetchSigns().then((r) => {
+      apply(r)
+      // ?id=<işaret> ile açılınca (ör. dilbilgisi bağlantısından) o işaret seçili gelir
+      const q = new URLSearchParams(window.location.search).get('id')
+      if (q) setSelected(q)
+    })
     lexDb().from('source_work').select('id,siglum,title').order('title')
       .then(({ data }) => setSources(((data ?? []) as { id: string; siglum: string | null; title: string }[])
         .map((s) => ({ id: s.id, label: sourceLabel(s) }))))
