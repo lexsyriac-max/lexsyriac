@@ -82,6 +82,7 @@ export type LexemeRow = {
   paradigm_class_id: string | null
   variety_code: string
   homonym_no: number
+  sedra_lexeme_id: number | null
   notes: string | null
   source_note: string | null
   status: Status
@@ -92,7 +93,7 @@ export type LexemeRow = {
 }
 
 export const LEXEME_SELECT =
-  'id,lemma_skeleton,lemma_west,lemma_east,transliteration,pos,gender,stem_code,paradigm_class_id,variety_code,homonym_no,notes,source_note,status,origin,updated_at,' +
+  'id,lemma_skeleton,lemma_west,lemma_east,transliteration,pos,gender,stem_code,paradigm_class_id,variety_code,homonym_no,sedra_lexeme_id,notes,source_note,status,origin,updated_at,' +
   'root:root_id(id,radicals),sense(id,sense_no,definition,usage_note,status,gloss(id,lang,text,is_primary))'
 
 // Postgres hata kodlarını Türkçe açıklamaya çevir

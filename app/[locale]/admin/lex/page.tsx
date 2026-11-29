@@ -8,6 +8,7 @@ import {
   LEXEME_SELECT, POS_LABEL, STATUS_LABEL, type LexemeRow, type Status,
 } from '@/lib/lex'
 import { LexNav, StatusBadge, Syr, NoRole } from './components'
+import { SedraAdd } from './SedraAdd'
 
 const PAGE = 100
 
@@ -62,6 +63,7 @@ export default function LexListPage() {
     <main className="container" style={{ padding: '1.5rem 0 3rem' }}>
       <LexNav locale={locale} role={role ?? null} />
       {role === null && <NoRole />}
+      {role && <SedraAdd locale={locale} canWrite={!!role} />}
 
       <form
         onSubmit={(e) => { e.preventDefault(); search() }}

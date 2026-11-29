@@ -14,6 +14,7 @@ import { SenseCategories } from './SenseCategories'
 import { Examples } from './Examples'
 import { Dictionaries } from './Dictionaries'
 import { MediaPanel } from '../../Media'
+import { sedraAttribution, sedraLexemeUrl } from '@/lib/lexSedra'
 
 type SenseDraft = {
   key: string
@@ -58,6 +59,8 @@ export default function LexemeEditPage() {
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [savedSkeleton, setSavedSkeleton] = useState('')
+  const [sedraId, setSedraId] = useState<number | null>(null)
+  const [attribution, setAttribution] = useState('')
 
   const isEditor = role === 'editor' || role === 'admin'
 
@@ -84,6 +87,8 @@ export default function LexemeEditPage() {
       })
       setStatus(r.status)
       setSavedSkeleton(r.lemma_skeleton)
+      setSedraId(r.sedra_lexeme_id)
+      if (r.sedra_lexeme_id) sedraAttribution().then(setAttribution)
       const ss = [...r.sense].sort((a, b) => a.sense_no - b.sense_no).map((s) => {
         const gl: Record<Lang, string> = { tr: '', en: '', de: '' }
         for (const l of LANGS) {
@@ -198,6 +203,14 @@ export default function LexemeEditPage() {
             {!isNew && <StatusBadge status={status} />}
             {skel.value && <Syr size="1.8rem">{form.lemma_west || form.lemma_east}</Syr>}
           </div>
+          {sedraId && (
+            <p className="card" style={{ padding: '0.75rem 1rem', fontSize: '0.82rem', background: 'var(--color-bg-subtle)' }}>
+              <strong>SEDRA kaynaklı madde</strong> (<a href={sedraLexemeUrl(sedraId)} target="_blank" rel="noreferrer">SEDRA {sedraId}</a>).
+              {' '}Kök, harekeli yazım, İngilizce anlamlar ve biçimler SEDRA&apos;dan geldi; Türkçe anlam, ses ve denetim ekipte.
+              Yayın için madde önce &quot;İncelendi&quot; olmalı ve SEDRA eseri yayımlanmış olmalı.
+              {attribution && <span style={{ display: 'block', marginTop: '0.35rem', color: 'var(--color-text-muted)' }}>Atıf: {attribution}</span>}
+            </p>
+          )}
           {locked && (
             <p className="card" style={{ padding: '0.75rem 1rem', background: 'var(--color-accent-light)' }}>
               Bu madde {status === 'published' ? 'yayımlanmış' : 'incelenmiş'}; yalnız editör değiştirebilir.
