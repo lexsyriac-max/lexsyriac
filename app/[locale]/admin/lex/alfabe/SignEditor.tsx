@@ -12,6 +12,7 @@ import { Field, ui } from '../components'
 import { StatusControl } from '../ogren/shared'
 import { MediaPanel } from '../Media'
 import { Attestations } from './Attestations'
+import { StrokePanel } from './StrokePanel'
 
 export type SourceOption = { id: string; label: string }
 
@@ -227,6 +228,8 @@ export function SignEditor({ sign, role, canPublish, sources, allSigns, onChange
       </section>
 
       <Attestations sign={sign} sources={sources} canWrite={canWrite && !locked} onApplied={onChanged} />
+
+      {isLetterish && <StrokePanel sign={sign} role={role} canPublish={canPublish} />}
 
       <section className="card" style={ui.card}>
         <MediaPanel target={{ field: 'script_sign_id', id: sign.id }} role={role} title="Ses (Batı/Doğu ayrı kayıt)" />
