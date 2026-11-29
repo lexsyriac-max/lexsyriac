@@ -1,3 +1,7 @@
+# LexSyriac
+
+Kod `main` dalından Vercel'e otomatik yayımlanır. Değişiklikler Claude GitHub App üzerinden doğrudan bu depoya gönderilir (29 Kasım 2026).
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
