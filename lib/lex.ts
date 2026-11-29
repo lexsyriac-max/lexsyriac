@@ -677,79 +677,207 @@ export async function fetchOrphanFiles(): Promise<{ rows: OrphanFile[]; error: s
 }
 
 // ---------------------------------------------------------------------
-// Öğrenme editörü (011): ünite → ders → içerik → alıştırma
+// Öğrenme editörü (011 + 012): ünite → ders → içerik → alıştırma
 // ---------------------------------------------------------------------
+export type UnitKind = 'alphabet' | 'core'
+export type UnitScript = 'serto' | 'estrangelo'
+export type PassCheck = { questions: number; pass: number }
+export const UNIT_KIND_LABEL: Record<UnitKind, string> = { core: 'Ana ünite', alphabet: 'Alfabe ünitesi' }
+export const UNIT_SCRIPT_LABEL: Record<UnitScript, string> = { serto: 'Serto', estrangelo: 'Estrangelo' }
+// Kadir'in kararı (29 Kasım): alfabe hızlı geçişi 10 soru, 8 doğru
+export const DEFAULT_PASS_CHECK: PassCheck = { questions: 10, pass: 8 }
+
 export type UnitRow = {
   id: string; slug: string; seq: number; level: string | null; title_tr: string; title_en: string | null
   description: string | null; source_note: string | null; status: Status
+  kind: UnitKind; script: UnitScript | null; pass_check: PassCheck | null
 }
-export const UNIT_SELECT = 'id,slug,seq,level,title_tr,title_en,description,source_note,status'
+export const UNIT_SELECT = 'id,slug,seq,level,title_tr,title_en,description,source_note,status,kind,script,pass_check'
 export const UNIT_SLUG_RE = /^[a-z0-9-]+$/
+
+export type LessonAxis = 'alphabet' | 'speaking' | 'reading' | 'grammar' | 'mixed'
+export const LESSON_AXES: LessonAxis[] = ['alphabet', 'speaking', 'reading', 'grammar', 'mixed']
+export const LESSON_AXIS_LABEL: Record<LessonAxis, string> = {
+  alphabet: 'Alfabe', speaking: 'Konuşma', reading: 'Okuma', grammar: 'Dilbilgisi', mixed: 'Karma',
+}
 
 export type LessonRow = {
   id: string; unit_id: string; seq: number; title_tr: string; title_en: string | null
-  goal: string | null; intro: string | null; source_note: string | null; status: Status
+  goal: string | null; intro: string | null; source_note: string | null; status: Status; axis: LessonAxis
 }
-export const LESSON_SELECT = 'id,unit_id,seq,title_tr,title_en,goal,intro,source_note,status'
+export const LESSON_SELECT = 'id,unit_id,seq,title_tr,title_en,goal,intro,source_note,status,axis'
 
-export type ItemKind = 'sense' | 'word_form' | 'example' | 'paradigm' | 'text'
+export type ItemKind = 'sense' | 'word_form' | 'example' | 'paradigm' | 'text' | 'sign' | 'grammar_topic' | 'passage'
 export const ITEM_KIND_LABEL: Record<ItemKind, string> = {
   sense: 'Kelime (anlam)', word_form: 'Çekimli form', example: 'Örnek cümle', paradigm: 'Çekim tablosu', text: 'Açıklama metni',
+  sign: 'Alfabe işareti', grammar_topic: 'Dilbilgisi konusu', passage: 'Metin',
+}
+// lesson_item tablosundaki hedef sütun
+export type ItemField =
+  'sense_id' | 'word_form_id' | 'example_id' | 'paradigm_class_id' | 'script_sign_id' | 'grammar_topic_id' | 'passage_id'
+
+// İşaretin bir gelenekteki adı/okunuşu (ekip önizlemesinde iki gelenek ayrı gelir)
+export type SignSide = { name_syr?: string; name?: string; translit?: string; sound?: string }
+export type SignKindName = 'letter' | 'vowel' | 'point' | 'ligature'
+export type ContentLineWord = { seq: number; surface: string; lexeme_id?: string; word_form_id?: string; sense_id?: string }
+export type ContentLine = {
+  line_id: string; seq: number; speaker?: string; locus?: string; skeleton: string; west?: string; east?: string
+  transliteration?: string; translation?: string; words?: ContentLineWord[]
+  audio?: { path: string; vocalization: 'west' | 'east' | null }[]
 }
 
-// lex.lesson_content() çıktısındaki içerik satırı
+// lex.lesson_content() çıktısındaki içerik satırı.
+// Dikkat: işaret satırında west/east, hareke seçilmemişse SignSide nesnesidir (metin değil).
 export type ContentItem = {
   id: string; seq: number; kind: ItemKind; note?: string
   body?: string
   sense_id?: string; lexeme_id?: string; word_form_id?: string; example_id?: string; paradigm_class_id?: string
-  skeleton?: string; west?: string; east?: string; transliteration?: string; pos?: string; gender?: string
+  skeleton?: string; west?: string | SignSide; east?: string | SignSide; transliteration?: string; pos?: string; gender?: string
   lemma?: string; verb_form?: VerbForm; person?: Person; number?: GramNumber; state?: GramState
   meaning?: string; definition?: string; translation?: string; code?: string; label?: string
+  is_modern?: boolean
   published?: boolean
   audio?: { path: string; vocalization: 'west' | 'east' | null }[]
+  // işaret
+  sign_id?: string; sign_kind?: SignKindName; glyph?: string; sign_seq?: number; vocalization?: 'west' | 'east'
+  joining?: 'dual' | 'right'; numeric_value?: number; tradition?: 'west' | 'east'
+  name_syr?: string; name?: string; translit?: string; sound?: string
+  pairs?: { sign_id: string; glyph: string; script?: UnitScript; note?: string }[]
+  strokes?: { script: UnitScript; position: 'isolated' | 'initial' | 'medial' | 'final'; strokes: number[][][]; published: boolean }[]
+  // dilbilgisi konusu
+  topic_id?: string; slug?: string; level?: string; locus?: string; title?: string; text_lang?: string
+  links?: Record<string, unknown>[]
+  // metin
+  passage_id?: string; passage_kind?: 'dialogue' | 'reading'; purpose?: string; category?: string; is_constructed?: boolean
+  source?: { id: string; siglum: string | null; title: string; year?: string }
+  lines?: ContentLine[]
 }
+// İçerik satırının lesson_item'daki hedefi (derste var mı denetimi için)
+export function itemTarget(it: ContentItem): { field: ItemField; id: string } | null {
+  const pairs: [ItemField, string | undefined][] = [
+    ['sense_id', it.kind === 'sense' ? it.sense_id : undefined],
+    ['word_form_id', it.kind === 'word_form' ? it.word_form_id : undefined],
+    ['example_id', it.kind === 'example' ? it.example_id : undefined],
+    ['paradigm_class_id', it.paradigm_class_id],
+    ['script_sign_id', it.sign_id],
+    ['grammar_topic_id', it.topic_id],
+    ['passage_id', it.passage_id],
+  ]
+  const hit = pairs.find(([, v]) => v)
+  return hit ? { field: hit[0], id: hit[1]! } : null
+}
+// exercise_fit'teki içerik türü: işarette işaretin kendi türü (lex.lesson_item_kind)
+export function itemFitKind(it: ContentItem): string {
+  return it.kind === 'sign' ? (it.sign_kind ?? 'letter') : it.kind
+}
+
 export type ExerciseKind =
-  'flashcard' | 'multiple_choice' | 'matching' | 'listening' | 'fill_blank' | 'sentence_build' | 'reading'
+  | 'flashcard' | 'multiple_choice' | 'matching' | 'listening' | 'fill_blank' | 'sentence_build' | 'reading'
+  | 'sign_name' | 'sign_sound' | 'sign_position' | 'script_match' | 'syllable_choose' | 'syllable_decode'
+  | 'sign_trace' | 'sign_write' | 'word_copy' | 'word_decode' | 'dialogue_order' | 'dialogue_role'
+export type LetterPos = 'isolated' | 'initial' | 'medial' | 'final'
+export const LETTER_POSITIONS: LetterPos[] = ['isolated', 'initial', 'medial', 'final']
 export type ExerciseConfig = {
-  items?: string[]; lang?: Lang
+  items?: string[]; lang?: Lang; script?: UnitScript
   front?: 'syriac' | 'meaning'
-  direction?: 'syr_to_meaning' | 'meaning_to_syr'
-  choices?: number; pairs?: number
+  direction?: 'syr_to_meaning' | 'meaning_to_syr' | 'glyph_to_translit' | 'translit_to_glyph'
+  choices?: number; pairs?: number; count?: number; repeat?: number
   blanks?: Record<string, number>
   show_translation?: boolean
+  positions?: LetterPos[]; min_cover?: number; max_spill?: number
+  prompt?: 'name' | 'sound'
+  vocalization?: 'west' | 'east' | 'none'; reveal?: 'letters' | 'whole'
+  lines?: Record<string, number[]>
+  speaker?: string; audio_only?: boolean
 }
 export type ExerciseRow = {
   id: string; lesson_id: string; seq: number; kind: ExerciseKind; title: string | null
   instructions: string | null; config: ExerciseConfig; source_note: string | null; status: Status
 }
 export const EXERCISE_SELECT = 'id,lesson_id,seq,kind,title,instructions,config,source_note,status'
+export type Syllable = { letter_id: string; vowel_id: string; glyph: string; translit: string | null }
 export type LessonContent = {
-  lesson: LessonRow & { unit: { id: string; slug: string; title_tr: string; level?: string; status: Status } }
+  lesson: LessonRow & {
+    unit: { id: string; slug: string; title_tr: string; title_en?: string; level?: string; status: Status
+      kind?: UnitKind; script?: UnitScript; pass_check?: PassCheck }
+  }
   lang: Lang
+  vocalization: 'west' | 'east' | null
   items: ContentItem[]
+  syllables: Partial<Record<'west' | 'east', Syllable[]>>
   exercises: (Omit<ExerciseRow, 'lesson_id' | 'source_note'>)[]
 }
 
 export const EXERCISE_KIND_LABEL: Record<ExerciseKind, string> = {
   flashcard: 'Kelime kartı', multiple_choice: 'Çoktan seçmeli', matching: 'Eşleştirme', listening: 'Dinleme',
   fill_blank: 'Boşluk doldurma', sentence_build: 'Cümle kurma', reading: 'Okuma',
+  sign_name: 'İşaretin adı', sign_sound: 'İşaretin sesi', sign_position: 'Harfin konumu', script_match: 'Yazı eşleştirme',
+  syllable_choose: 'Hece seçme', syllable_decode: 'Hece okuma', sign_trace: 'İz sürme', sign_write: 'Harf yazma',
+  word_copy: 'Kelime yazma (kopya)', word_decode: 'Kelime çözme', dialogue_order: 'Diyalog sıralama', dialogue_role: 'Diyalogda rol',
 }
 export const EXERCISE_KIND_HELP: Record<ExerciseKind, string> = {
-  flashcard: 'Kartın bir yüzünde Süryanice, öbür yüzünde anlam.',
+  flashcard: 'Kartın bir yüzünde Süryanice, öbür yüzünde anlam (işarette ad ve okunuş).',
   multiple_choice: 'Bir kelime gösterilir, doğru anlam (veya tersi) seçenekler arasından seçilir.',
   matching: 'Süryanice kelimeler anlamlarıyla eşleştirilir.',
   listening: 'Ses dinlenir, doğru kelime seçilir. Yalnız sesi olan içerik kullanılır.',
-  fill_blank: 'Örnek cümlede bir kelime boş bırakılır, seçeneklerden tamamlanır.',
+  fill_blank: 'Örnek cümlede veya metin satırında bir kelime boş bırakılır, seçeneklerden tamamlanır.',
   sentence_build: 'Örnek cümlenin kelimeleri karışık verilir, doğru sıraya dizilir.',
-  reading: 'Örnek cümle okunur; çeviri istenirse gösterilir.',
+  reading: 'Örnek cümle veya metin okunur; çeviri istenirse gösterilir.',
+  sign_name: 'İşaret gösterilir, adı seçenekler arasından seçilir.',
+  sign_sound: 'İşaret gösterilir, sesi/okunuşu seçilir (sesi varsa dinletilir).',
+  sign_position: 'Harfin tek, başta, ortada, sonda biçimlerinden biri tanınır.',
+  script_match: 'Aynı harfin Serto ve Estrangelo biçimleri eşleştirilir.',
+  syllable_choose: 'Hece (harf + hareke) gösterilir, okunuşu seçilir (veya tersi). Heceler bu derse kadar öğretilen harf ve harekelerden.',
+  syllable_decode: 'Art arda heceler okunur, öğrenci okunuşu yazar veya söyler.',
+  sign_trace: 'Kayıtlı çizgi sırası canlanır, öğrenci aynı tuvalde iz sürer. Yayımlanmış yazım kaydı ister.',
+  sign_write: 'Adı veya sesi verilen harf boş tuvale yazılır, kayıtlı yazımla karşılaştırılır. Yayımlanmış yazım kaydı ister.',
+  word_copy: 'Gösterilen kelime harf harf yazılır.',
+  word_decode: 'Kelime harf harf çözülerek okunur; anlam sonda gösterilir.',
+  dialogue_order: 'Diyalog satırları karışık verilir, doğru sıraya dizilir.',
+  dialogue_role: 'Öğrenci bir konuşmacının yerine geçer; o konuşmacının satırı seçeneklerden seçilir.',
 }
-// Kelime alıştırmaları anlam/form, cümle alıştırmaları örnek içerikle çalışır (SQL'deki kuralın aynısı)
-export const VOCAB_EXERCISES: ExerciseKind[] = ['flashcard', 'multiple_choice', 'matching', 'listening']
-export function itemFitsExercise(kind: ExerciseKind, item: { kind: ItemKind }): boolean {
-  return VOCAB_EXERCISES.includes(kind)
-    ? item.kind === 'sense' || item.kind === 'word_form'
-    : item.kind === 'example'
+// Alıştırma seçicisinde gruplar
+export const EXERCISE_GROUPS: [string, ExerciseKind[]][] = [
+  ['Alfabe', ['sign_name', 'sign_sound', 'sign_position', 'script_match', 'syllable_choose', 'syllable_decode']],
+  ['Yazma', ['sign_trace', 'sign_write', 'word_copy']],
+  ['Kelime', ['flashcard', 'multiple_choice', 'matching', 'listening', 'word_decode']],
+  ['Cümle ve metin', ['fill_blank', 'sentence_build', 'reading', 'dialogue_order', 'dialogue_role']],
+]
+// Alıştırmada anlam/çeviri dili gerekiyor mu (ayar ekranında dil seçicisi)
+export const MEANING_EXERCISES: ExerciseKind[] = [
+  'flashcard', 'multiple_choice', 'matching', 'listening', 'fill_blank', 'sentence_build', 'reading',
+  'word_decode', 'dialogue_order', 'dialogue_role',
+]
+// Alıştırmada yazı (Serto/Estrangelo) seçilebilir mi
+export const SCRIPT_EXERCISES: ExerciseKind[] = [
+  'flashcard', 'sign_name', 'sign_sound', 'sign_position', 'syllable_choose', 'syllable_decode',
+  'sign_trace', 'sign_write', 'word_copy', 'word_decode',
+]
+
+// Alıştırma türü × içerik türü: tek kaynak veritabanındaki lex.exercise_fit
+export type ExerciseFit = Partial<Record<ExerciseKind, string[]>>
+export async function fetchExerciseFit(): Promise<{ fit: ExerciseFit; error: string }> {
+  const { data, error } = await lexDb().from('exercise_fit').select('exercise_kind,item_kind')
+  const fit: ExerciseFit = {}
+  for (const r of (data ?? []) as { exercise_kind: ExerciseKind; item_kind: string }[]) {
+    fit[r.exercise_kind] = [...(fit[r.exercise_kind] ?? []), r.item_kind]
+  }
+  return { fit, error: error ? learningError(error) : '' }
 }
+export function itemFitsExercise(fit: ExerciseFit, kind: ExerciseKind, item: ContentItem): boolean {
+  if (!(fit[kind] ?? []).includes(itemFitKind(item))) return false
+  // diyalog alıştırmaları okuma metniyle çalışmaz (veritabanı da reddeder)
+  if ((kind === 'dialogue_order' || kind === 'dialogue_role') && item.passage_kind !== 'dialogue') return false
+  return true
+}
+export const FIT_KIND_LABEL: Record<string, string> = {
+  letter: 'harf', vowel: 'hareke', point: 'nokta', ligature: 'bitişik yazım', sense: 'kelime', word_form: 'form',
+  example: 'örnek cümle', passage: 'metin',
+}
+export function fitText(fit: ExerciseFit, kind: ExerciseKind): string {
+  return (fit[kind] ?? []).map((k) => FIT_KIND_LABEL[k] ?? k).join(', ')
+}
+
 // Türün varsayılan ayarı (yeni alıştırma)
 export function defaultConfig(kind: ExerciseKind): ExerciseConfig {
   switch (kind) {
@@ -760,7 +888,32 @@ export function defaultConfig(kind: ExerciseKind): ExerciseConfig {
     case 'fill_blank': return { blanks: {}, choices: 4, lang: 'tr' }
     case 'sentence_build': return { lang: 'tr' }
     case 'reading': return { show_translation: true, lang: 'tr' }
+    case 'sign_name': case 'sign_sound': case 'sign_position': return { choices: 4 }
+    case 'script_match': return { pairs: 5 }
+    case 'syllable_choose': return { direction: 'glyph_to_translit', choices: 4 }
+    case 'syllable_decode': return { count: 6 }
+    case 'sign_trace': return { positions: ['isolated'], repeat: 2 }
+    case 'sign_write': return { positions: ['isolated'], prompt: 'name' }
+    case 'word_copy': return {}
+    case 'word_decode': return { vocalization: 'west', reveal: 'letters', lang: 'tr' }
+    case 'dialogue_order': return { lang: 'tr' }
+    case 'dialogue_role': return { choices: 4, audio_only: false, lang: 'tr' }
   }
+}
+// Alıştırma ayarında bir içerik satırına ait anahtarlar (blanks "<id>" / "<id>:<satır>", lines "<id>")
+export function configUsesItem(c: ExerciseConfig, id: string): boolean {
+  return !!(c.items?.includes(id)
+    || (c.blanks && Object.keys(c.blanks).some((k) => k === id || k.startsWith(id + ':')))
+    || (c.lines && id in c.lines))
+}
+export function pruneConfig(c: ExerciseConfig, keep: string[]): ExerciseConfig {
+  const n: ExerciseConfig = { ...c }
+  if (n.blanks) n.blanks = Object.fromEntries(Object.entries(n.blanks).filter(([k]) => keep.includes(k.split(':')[0])))
+  if (n.lines) {
+    n.lines = Object.fromEntries(Object.entries(n.lines).filter(([k]) => keep.includes(k)))
+    if (Object.keys(n.lines).length === 0) delete n.lines
+  }
+  return n
 }
 
 export function learningError(e: { code?: string; message?: string } | null): string {
@@ -770,6 +923,7 @@ export function learningError(e: { code?: string; message?: string } | null): st
     return 'Sıra çakıştı; sayfayı yenileyip tekrar deneyin.'
   }
   if (e.code === '23503' && e.message && !/violates foreign key/.test(e.message)) return e.message
+  if (e.code === '23514' && /unit_pass_check/.test(e.message ?? '')) return 'Hızlı geçiş yoklaması yalnız alfabe ünitesinde olur; doğru sayısı soru sayısını aşamaz.'
   if (e.code === '23514' && e.message && /yayımlanamaz/.test(e.message)) return e.message
   if (e.code === '23514') return 'Kayıt kuralı tutmadı: ' + (e.message ?? '')
   return explainError(e)
@@ -787,7 +941,10 @@ export function moved<T>(list: T[], i: number, d: -1 | 1): T[] {
   ;[out[i], out[j]] = [out[j], out[i]]
   return out
 }
-export async function fetchLessonContent(id: string, lang: Lang = 'tr'): Promise<{ content: LessonContent | null; error: string }> {
-  const { data, error } = await lexDb().rpc('lesson_content', { p_lesson: id, p_lang: lang })
+// Hareke boşsa (ekip önizlemesi) iki gelenek de gelir
+export async function fetchLessonContent(id: string, lang: Lang = 'tr', vocalization: 'west' | 'east' | null = null): Promise<{ content: LessonContent | null; error: string }> {
+  const args: Record<string, string> = { p_lesson: id, p_lang: lang }
+  if (vocalization) args.p_vocalization = vocalization
+  const { data, error } = await lexDb().rpc('lesson_content', args)
   return { content: (data as LessonContent | null) ?? null, error: error ? learningError(error) : '' }
 }

@@ -5,17 +5,18 @@ import Link from 'next/link'
 import { useLocale } from 'next-intl'
 import {
   lexDb, myLexRole, learningError, reorder, moved, UNIT_SELECT, UNIT_SLUG_RE,
-  type UnitRow, type Status,
+  UNIT_KIND_LABEL, UNIT_SCRIPT_LABEL, LESSON_AXIS_LABEL, DEFAULT_PASS_CHECK,
+  type UnitRow, type Status, type UnitKind, type UnitScript, type LessonAxis, type PassCheck,
 } from '@/lib/lex'
 import { LexNav, NoRole, StatusBadge, Field, ui } from '../components'
 import { StatusControl, MoveButtons, isEditor } from './shared'
 
-type LessonLite = { id: string; seq: number; title_tr: string; status: Status; lesson_item: { count: number }[]; exercise: { count: number }[] }
+type LessonLite = { id: string; seq: number; title_tr: string; status: Status; axis: LessonAxis; lesson_item: { count: number }[]; exercise: { count: number }[] }
 type Unit = UnitRow & { lesson: LessonLite[] }
 
 function fetchUnits() {
   return lexDb().from('unit')
-    .select(UNIT_SELECT + ',lesson(id,seq,title_tr,status,lesson_item(count),exercise(count))')
+    .select(UNIT_SELECT + ',lesson(id,seq,title_tr,status,axis,lesson_item(count),exercise(count))')
     .order('seq').order('seq', { referencedTable: 'lesson' })
 }
 
@@ -23,7 +24,7 @@ export default function LearningPage() {
   const locale = useLocale()
   const [role, setRole] = useState<string | null | undefined>(undefined)
   const [units, setUnits] = useState<Unit[] | null>(null)
-  const [form, setForm] = useState({ slug: '', title_tr: '', level: 'A1' })
+  const [form, setForm] = useState({ slug: '', title_tr: '', level: 'A1', kind: 'core' as UnitKind })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -50,9 +51,12 @@ export default function LearningPage() {
     const slug = form.slug.trim().toLowerCase()
     if (!form.title_tr.trim()) { setError('Ünite adı gerekli.'); return }
     if (!UNIT_SLUG_RE.test(slug)) { setError('Kısa ad yalnız küçük harf, rakam ve tire içerebilir (ör. a1-giris).'); return }
-    await run(lexDb().from('unit').insert({ slug, title_tr: form.title_tr.trim(), level: form.level.trim() || null })
+    await run(lexDb().from('unit').insert({
+      slug, title_tr: form.title_tr.trim(), level: form.level.trim() || null, kind: form.kind,
+      script: form.kind === 'alphabet' ? 'serto' : null,
+    })
       .then(({ error: e }) => {
-        if (!e) setForm({ slug: '', title_tr: '', level: form.level })
+        if (!e) setForm({ slug: '', title_tr: '', level: form.level, kind: 'core' })
         return learningError(e)
       }))
   }
@@ -98,6 +102,13 @@ export default function LearningPage() {
                 <input className="input" value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })} />
               </Field>
             </div>
+            <div style={{ width: 160 }}>
+              <Field label="Tür">
+                <select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as UnitKind })}>
+                  {(Object.keys(UNIT_KIND_LABEL) as UnitKind[]).map((k) => <option key={k} value={k}>{UNIT_KIND_LABEL[k]}</option>)}
+                </select>
+              </Field>
+            </div>
             <button className="btn btn-primary" onClick={createUnit} disabled={busy}>Ekle</button>
           </div>
         </section>
@@ -111,7 +122,11 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, canDelete,
   onMove: (d: -1 | 1) => void; onRun: (p: PromiseLike<string>) => Promise<void>
 }) {
   const [edit, setEdit] = useState(false)
-  const [d, setD] = useState({ title_tr: u.title_tr, title_en: u.title_en ?? '', level: u.level ?? '', slug: u.slug, description: u.description ?? '', source_note: u.source_note ?? '' })
+  const [d, setD] = useState({
+    title_tr: u.title_tr, title_en: u.title_en ?? '', level: u.level ?? '', slug: u.slug, description: u.description ?? '',
+    source_note: u.source_note ?? '', kind: u.kind ?? 'core', script: (u.script ?? '') as UnitScript | '',
+    pass_check: u.pass_check as PassCheck | null,
+  })
   const [newLesson, setNewLesson] = useState('')
   const locked = (u.status === 'reviewed' || u.status === 'published') && !canEdit
 
@@ -120,6 +135,7 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, canDelete,
     return onRun(lexDb().from('unit').update({
       title_tr: d.title_tr.trim(), title_en: d.title_en.trim() || null, level: d.level.trim() || null, slug,
       description: d.description.trim() || null, source_note: d.source_note.trim() || null,
+      kind: d.kind, script: d.script || null, pass_check: d.kind === 'alphabet' ? d.pass_check : null,
     }).eq('id', u.id).then(({ error: e }) => { if (!e) setEdit(false); return learningError(e) }))
   }
   function remove() {
@@ -141,6 +157,13 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, canDelete,
         <span style={{ color: 'var(--color-text-subtle)', fontSize: '0.85rem' }}>{u.seq}.</span>
         <h2 style={{ ...ui.h2, margin: 0 }}>{u.title_tr}</h2>
         {u.level && <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{u.level}</span>}
+        {u.kind === 'alphabet' && (
+          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            {UNIT_KIND_LABEL.alphabet}{u.script ? ` · ${UNIT_SCRIPT_LABEL[u.script]}` : ''}
+            {u.pass_check ? ` · yoklama ${u.pass_check.pass}/${u.pass_check.questions}` : ''}
+          </span>
+        )}
+        {u.kind !== 'alphabet' && u.script && <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{UNIT_SCRIPT_LABEL[u.script]}</span>}
         <code style={{ fontSize: '0.75rem', color: 'var(--color-text-subtle)' }}>{u.slug}</code>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '0.4rem', alignItems: 'center' }}>
           <StatusControl status={u.status} canEdit={canEdit} busy={busy}
@@ -157,6 +180,39 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, canDelete,
           <Field label="Ad (EN)"><input className="input" value={d.title_en} onChange={(e) => setD({ ...d, title_en: e.target.value })} /></Field>
           <Field label="Düzey"><input className="input" value={d.level} onChange={(e) => setD({ ...d, level: e.target.value })} /></Field>
           <Field label="Kısa ad"><input className="input" value={d.slug} onChange={(e) => setD({ ...d, slug: e.target.value })} /></Field>
+          <Field label="Tür">
+            <select className="input" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as UnitKind })}>
+              {(Object.keys(UNIT_KIND_LABEL) as UnitKind[]).map((k) => <option key={k} value={k}>{UNIT_KIND_LABEL[k]}</option>)}
+            </select>
+          </Field>
+          <Field label="Yazı (alıştırmaların varsayılanı)">
+            <select className="input" value={d.script} onChange={(e) => setD({ ...d, script: e.target.value as UnitScript | '' })}>
+              <option value="">— (Serto)</option>
+              {(Object.keys(UNIT_SCRIPT_LABEL) as UnitScript[]).map((k) => <option key={k} value={k}>{UNIT_SCRIPT_LABEL[k]}</option>)}
+            </select>
+          </Field>
+          {d.kind === 'alphabet' && (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', fontSize: '0.85rem' }}>
+                <input type="checkbox" checked={!!d.pass_check}
+                  onChange={(e) => setD({ ...d, pass_check: e.target.checked ? { ...DEFAULT_PASS_CHECK } : null })} />
+                Hızlı geçiş yoklaması (alfabeyi bilen öğrenci üniteyi yoklamayla geçer; yalnız okuma)
+              </label>
+              {d.pass_check && (
+                <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.4rem', alignItems: 'flex-end' }}>
+                  <Field label="Soru (1–50)">
+                    <input className="input" type="number" min={1} max={50} style={{ width: 90 }} value={d.pass_check.questions}
+                      onChange={(e) => setD({ ...d, pass_check: { ...d.pass_check!, questions: Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 1))) } })} />
+                  </Field>
+                  <Field label="Geçmek için doğru">
+                    <input className="input" type="number" min={1} max={d.pass_check.questions} style={{ width: 90 }} value={d.pass_check.pass}
+                      onChange={(e) => setD({ ...d, pass_check: { ...d.pass_check!, pass: Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 1))) } })} />
+                  </Field>
+                  {d.pass_check.pass > d.pass_check.questions && <span style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>Doğru sayısı soru sayısını aşamaz.</span>}
+                </div>
+              )}
+            </div>
+          )}
           <div style={{ gridColumn: '1 / -1' }}>
             <Field label="Açıklama"><textarea className="input" rows={2} value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} /></Field>
           </div>
@@ -179,7 +235,8 @@ function UnitCard({ unit: u, index, count, locale, canWrite, canEdit, canDelete,
               {u.lesson.map((l, j) => (
                 <tr key={l.id}>
                   <td style={{ ...ui.td, width: 36, color: 'var(--color-text-subtle)' }}>{l.seq}</td>
-                  <td style={ui.td}><Link href={`/${locale}/admin/lex/ogren/ders/${l.id}`} style={{ fontWeight: 600 }}>{l.title_tr}</Link></td>
+                  <td style={ui.td}><Link href={`/${locale}/admin/lex/ogren/ders/${l.id}`} style={{ fontWeight: 600 }}>{l.title_tr}</Link>
+                    {l.axis && l.axis !== 'mixed' && <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}> · {LESSON_AXIS_LABEL[l.axis]}</span>}</td>
                   <td style={{ ...ui.td, fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                     {l.lesson_item?.[0]?.count ?? 0} içerik · {l.exercise?.[0]?.count ?? 0} alıştırma
                   </td>

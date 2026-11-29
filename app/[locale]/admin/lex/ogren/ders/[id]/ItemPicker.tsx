@@ -3,15 +3,21 @@
 import { useState } from 'react'
 import {
   lexDb, syrSkeleton, isSyriac, safeTerm, learningError, POS_LABEL, VERB_FORM_LABEL,
-  PERSON_SHORT, NUMBER_SHORT, GENDER_SHORT,
-  type ContentItem, type Status, type VerbForm, type Person, type GramNumber, type Gender,
+  PERSON_SHORT, NUMBER_SHORT, GENDER_SHORT, itemTarget,
+  type ContentItem, type ItemField, type Status, type VerbForm, type Person, type GramNumber, type Gender,
 } from '@/lib/lex'
 import { Syr, StatusBadge, ui } from '../../../components'
+import { fetchSigns, displayGlyph, SIGN_KIND_LABEL, SIGN_KINDS, type ScriptSign, type SignKind } from '@/lib/lexAlphabet'
+import { fetchTopics, flattenTopics, type TopicNode } from '@/lib/lexGrammar'
+import { fetchPassages, PASSAGE_KIND_LABEL, type Passage } from '@/lib/lexPassage'
 
-type Mode = 'sense' | 'word_form' | 'example' | 'paradigm' | 'text'
+type Mode = 'sign' | 'sense' | 'word_form' | 'example' | 'passage' | 'grammar_topic' | 'paradigm' | 'text'
 const MODES: [Mode, string][] = [
-  ['sense', 'Kelime'], ['word_form', 'Form'], ['example', 'Örnek cümle'], ['paradigm', 'Çekim tablosu'], ['text', 'Metin'],
+  ['sign', 'İşaret'], ['sense', 'Kelime'], ['word_form', 'Form'], ['example', 'Örnek cümle'], ['passage', 'Metin'],
+  ['grammar_topic', 'Dilbilgisi'], ['paradigm', 'Çekim tablosu'], ['text', 'Açıklama'],
 ]
+// Arama kutusu olmayan, listeyi doğrudan gösteren türler
+const LIST_MODES: Mode[] = ['sign', 'passage', 'grammar_topic', 'paradigm']
 
 type LexHit = {
   id: string; lemma_skeleton: string; lemma_west: string | null; lemma_east: string | null; pos: string; status: Status
@@ -24,9 +30,18 @@ type FormHit = {
 }
 type ExHit = { id: string; text_skeleton: string; text_west: string | null; text_east: string | null; status: Status; example_translation: { lang: string; text: string }[] }
 type ClassHit = { id: string; code: string; label: string | null; status: Status }
-type Hits = { kind: 'sense'; rows: LexHit[] } | { kind: 'word_form'; rows: FormHit[] } | { kind: 'example'; rows: ExHit[] } | { kind: 'paradigm'; rows: ClassHit[] }
+type PassageHit = Passage & { passage_line: { count: number }[] }
+type Hits =
+  | { kind: 'sense'; rows: LexHit[] } | { kind: 'word_form'; rows: FormHit[] } | { kind: 'example'; rows: ExHit[] }
+  | { kind: 'paradigm'; rows: ClassHit[] } | { kind: 'sign'; rows: ScriptSign[] } | { kind: 'grammar_topic'; rows: TopicNode[] }
+  | { kind: 'passage'; rows: PassageHit[] }
 
 const LIMIT = 30
+const EMPTY: Partial<Record<Mode, string>> = {
+  passage: 'Henüz metin yok (Öğren → Metinler).',
+  grammar_topic: 'Henüz dilbilgisi konusu yok (Dilbilgisi → Konular).',
+  sign: 'Henüz işaret yok (Öğren → Alfabe).',
+}
 
 async function lexemeIdsByGloss(term: string): Promise<string[]> {
   const { data } = await lexDb().from('gloss').select('sense:sense_id(lexeme_id)').ilike('text', `%${term}%`).limit(200)
@@ -37,6 +52,18 @@ async function lexemeIdsByGloss(term: string): Promise<string[]> {
 async function searchHits(mode: Mode, raw: string): Promise<{ hits: Hits | null; error: string }> {
   const db = lexDb()
   const term = safeTerm(raw)
+  if (mode === 'sign') {
+    const r = await fetchSigns()
+    return { hits: { kind: 'sign', rows: r.rows }, error: r.error }
+  }
+  if (mode === 'grammar_topic') {
+    const r = await fetchTopics()
+    return { hits: { kind: 'grammar_topic', rows: flattenTopics(r.rows) }, error: r.error }
+  }
+  if (mode === 'passage') {
+    const r = await fetchPassages()
+    return { hits: { kind: 'passage', rows: r.rows }, error: r.error }
+  }
   if (mode === 'paradigm') {
     const { data, error } = await db.from('paradigm_class').select('id,code,label,status').order('code')
     return { hits: { kind: 'paradigm', rows: (data ?? []) as ClassHit[] }, error: learningError(error) }
@@ -93,9 +120,10 @@ export function ItemPicker({ lessonId, existing, busy, onClose, onRun }: {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [body, setBody] = useState('')
+  const [signKind, setSignKind] = useState<SignKind>('letter')
 
-  const has = (field: 'sense_id' | 'word_form_id' | 'example_id' | 'paradigm_class_id', id: string) =>
-    existing.some((it) => it[field] === id)
+  const has = (field: ItemField, id: string) =>
+    existing.some((it) => { const t = itemTarget(it); return !!t && t.field === field && t.id === id })
 
   async function search(m: Mode = mode, term: string = q) {
     setLoading(true); setError('')
@@ -104,7 +132,7 @@ export function ItemPicker({ lessonId, existing, busy, onClose, onRun }: {
   }
   function switchMode(m: Mode) {
     setMode(m); setHits(null); setError('')
-    if (m === 'paradigm') search(m, '')
+    if (LIST_MODES.includes(m)) search(m, '')
   }
   function add(row: Record<string, string>) {
     return onRun(lexDb().from('lesson_item').insert({ lesson_id: lessonId, ...row })
@@ -116,7 +144,7 @@ export function ItemPicker({ lessonId, existing, busy, onClose, onRun }: {
     setBody('')
   }
 
-  const addBtn = (field: 'sense_id' | 'word_form_id' | 'example_id' | 'paradigm_class_id', id: string) =>
+  const addBtn = (field: ItemField, id: string) =>
     has(field, id)
       ? <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>derste</span>
       : <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => add({ [field]: id })}>Ekle</button>
@@ -134,9 +162,17 @@ export function ItemPicker({ lessonId, existing, busy, onClose, onRun }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <textarea className="input" rows={4} value={body} placeholder="Açıklama, dilbilgisi notu, okuma yönergesi…"
             onChange={(e) => setBody(e.target.value)} />
-          <div><button className="btn btn-primary btn-sm" disabled={busy || !body.trim()} onClick={addText}>Metni ekle</button></div>
+          <div><button className="btn btn-primary btn-sm" disabled={busy || !body.trim()} onClick={addText}>Açıklamayı ekle</button></div>
         </div>
-      ) : mode !== 'paradigm' && (
+      ) : mode === 'sign' ? (
+        <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+          {SIGN_KINDS.map((k) => (
+            <button key={k} className={`btn btn-sm ${signKind === k ? 'btn-secondary' : 'btn-ghost'}`} onClick={() => setSignKind(k)}>
+              {SIGN_KIND_LABEL[k]} ({hits?.kind === 'sign' ? hits.rows.filter((r) => r.kind === k).length : '…'})
+            </button>
+          ))}
+        </div>
+      ) : !LIST_MODES.includes(mode) && (
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <input className="input" style={{ flex: 1, ...(isSyriac(q) ? ui.syrInput : {}) }} value={q} autoFocus
             dir={isSyriac(q) ? 'rtl' : 'ltr'}
@@ -149,7 +185,7 @@ export function ItemPicker({ lessonId, existing, busy, onClose, onRun }: {
       {error && <p style={{ color: 'var(--color-danger)' }}>{error}</p>}
       {loading && <p>Aranıyor…</p>}
       {hits && !loading && (
-        hits.rows.length === 0 ? <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Sonuç yok.</p> : (
+        hits.rows.length === 0 ? <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{EMPTY[hits.kind] ?? 'Sonuç yok.'}</p> : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem', marginTop: '0.5rem' }}>
             <tbody>
               {hits.kind === 'sense' && hits.rows.flatMap((l) => (l.sense.length ? l.sense : [null]).map((s) => (
@@ -178,6 +214,36 @@ export function ItemPicker({ lessonId, existing, busy, onClose, onRun }: {
                   <td style={ui.td}>{x.example_translation.find((t) => t.lang === 'tr')?.text ?? x.example_translation[0]?.text ?? '—'}</td>
                   <td style={ui.td}><StatusBadge status={x.status} /></td>
                   <td style={{ ...ui.td, textAlign: 'right' }}>{addBtn('example_id', x.id)}</td>
+                </tr>
+              ))}
+              {hits.kind === 'sign' && hits.rows.filter((g) => g.kind === signKind).map((g) => (
+                <tr key={g.id}>
+                  <td style={{ ...ui.td, width: 30, color: 'var(--color-text-subtle)' }}>{g.seq}</td>
+                  <td style={ui.td}><Syr size="1.6rem">{displayGlyph(g)}</Syr></td>
+                  <td style={ui.td}>{g.name_latin_west || g.name_latin_east || <i style={{ color: 'var(--color-text-muted)' }}>ad yok</i>}
+                    {(g.translit_west || g.translit_east) && <i style={{ color: 'var(--color-text-muted)' }}> {g.translit_west || g.translit_east}</i>}
+                    {g.vocalization && <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}> · {g.vocalization === 'west' ? 'Batı' : 'Doğu'}</span>}
+                  </td>
+                  <td style={ui.td}><StatusBadge status={g.status} /></td>
+                  <td style={{ ...ui.td, textAlign: 'right' }}>{addBtn('script_sign_id', g.id)}</td>
+                </tr>
+              ))}
+              {hits.kind === 'grammar_topic' && hits.rows.map((t) => (
+                <tr key={t.id}>
+                  <td style={{ ...ui.td, paddingLeft: `${0.4 + t.depth * 1.1}rem` }}>{t.depth > 0 ? '› ' : ''}<strong>{t.title}</strong></td>
+                  <td style={{ ...ui.td, fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>{t.pos ? POS_LABEL[t.pos] ?? t.pos : ''}{t.level ? ` · ${t.level}` : ''}</td>
+                  <td style={ui.td}><StatusBadge status={t.status} /></td>
+                  <td style={{ ...ui.td, textAlign: 'right' }}>{addBtn('grammar_topic_id', t.id)}</td>
+                </tr>
+              ))}
+              {hits.kind === 'passage' && hits.rows.map((p) => (
+                <tr key={p.id}>
+                  <td style={ui.td}><strong>{p.title_tr}</strong></td>
+                  <td style={{ ...ui.td, fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>
+                    {PASSAGE_KIND_LABEL[p.kind]} · {p.passage_line?.[0]?.count ?? 0} satır{p.level ? ` · ${p.level}` : ''}
+                  </td>
+                  <td style={ui.td}><StatusBadge status={p.status} /></td>
+                  <td style={{ ...ui.td, textAlign: 'right' }}>{addBtn('passage_id', p.id)}</td>
                 </tr>
               ))}
               {hits.kind === 'paradigm' && hits.rows.map((c) => (
