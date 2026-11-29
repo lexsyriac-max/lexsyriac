@@ -177,7 +177,7 @@ export default function AlphabetPage() {
 
         <div>
           {current ? (
-            <SignEditor key={current.id} sign={current} role={role ?? null} canPublish={isEditor(role)}
+            <SignEditor key={JSON.stringify(current)} sign={current} role={role ?? null} canPublish={isEditor(role)}
               sources={sources} allSigns={signs ?? []} onChanged={reload} />
           ) : (
             <section className="card" style={ui.card}>

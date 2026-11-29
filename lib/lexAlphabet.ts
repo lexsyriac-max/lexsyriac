@@ -120,7 +120,8 @@ export function signError(e: { code?: string; message?: string } | null): string
   if (!e) return ''
   if (e.code === '23505' && /glyph/.test(e.message ?? '')) return 'Bu işaret zaten kayıtlı.'
   if (e.code === '23505') return 'Sıra çakıştı; sayfayı yenileyip tekrar deneyin.'
-  if (e.code === '23514' && e.message && /yayımlanamaz|eşlen|kendisiyle/.test(e.message)) return e.message
+  if (e.code === '23514' && e.message && /yayımlanamaz|eşlen|kendisiyle|Tanığ|gelenek|Değer boş|Biçim|Sayı değeri|yalnız|ait değil|Süryanice ad/.test(e.message)) return e.message
+  if (e.code === '23503' && /script_sign_attestation/.test(e.message ?? '')) return 'Bu eser bir işaret tanığında kaynak olarak kullanılıyor; önce tanığı kaldırın.'
   if (e.code === '23514' && /glyph_range/.test(e.message ?? '')) return 'Karakter bu türe uymuyor (harf: tek Süryani harfi; hareke/nokta: tek birleşik işaret; bitişik: 2–3 harf).'
   if (e.code === '23514' && /name_syr/.test(e.message ?? '')) return 'Süryanice ad yalnız Süryani harfleri ve harekeleriyle yazılır.'
   if (e.code === '23514' && /numeric/.test(e.message ?? '')) return 'Sayı değeri yalnız harfte ve 0\'dan büyük olur.'
@@ -144,4 +145,46 @@ export type Syllable = { letter_id: string; vowel_id: string; glyph: string; tra
 export async function fetchSyllables(voc: Tradition, letters: string[] | null): Promise<{ rows: Syllable[]; error: string }> {
   const { data, error } = await lexDb().rpc('syllables', { p_vocalization: voc, p_letters: letters })
   return { rows: (data ?? []) as Syllable[], error: error ? signError(error) : '' }
+}
+
+// ---------------------------------------------------------------------
+// Tanıklar (012b): kaynak başına değer; tercih edilen değer işarete yazılır
+// ---------------------------------------------------------------------
+export type AttField = 'name_syr' | 'name_latin' | 'translit' | 'sound' | 'numeric_value' | 'form'
+export const ATT_FIELD_LABEL: Record<AttField, string> = {
+  name_syr: 'Ad (Süryanice)', name_latin: 'Ad (okunuş)', translit: 'Hece işareti', sound: 'Ses değeri',
+  numeric_value: 'Sayı değeri', form: 'Kaynaktaki biçim (harf örneği)',
+}
+export const ATT_FIELDS: AttField[] = ['name_latin', 'name_syr', 'translit', 'sound', 'numeric_value', 'form']
+export const FORM_SCRIPT_LABEL: Record<string, string> = { estrangelo: 'Estrangelo', serto: 'Serto', east: 'Doğu (Madnhaya)' }
+
+export type Attestation = {
+  id: string
+  sign_id: string
+  field: AttField
+  tradition: Tradition | null
+  script: string | null
+  value: string | null
+  source_work_id: string | null
+  locus: string | null
+  page_id: string | null
+  region_id: string | null
+  note: string | null
+  is_preferred: boolean
+  origin: string
+}
+export const ATT_SELECT = 'id,sign_id,field,tradition,script,value,source_work_id,locus,page_id,region_id,note,is_preferred,origin'
+
+export function fieldsForKind(kind: SignKind): AttField[] {
+  return ATT_FIELDS.filter((f) =>
+    (f !== 'numeric_value' || kind === 'letter') &&
+    (f !== 'translit' || kind === 'letter' || kind === 'vowel') &&
+    (f !== 'form' || kind === 'letter' || kind === 'ligature'))
+}
+export const fieldNeedsTradition = (f: AttField) => f === 'name_syr' || f === 'name_latin' || f === 'translit' || f === 'sound'
+
+export async function fetchAttestations(signId: string): Promise<{ rows: Attestation[]; error: string }> {
+  const { data, error } = await lexDb().from('script_sign_attestation').select(ATT_SELECT)
+    .eq('sign_id', signId).order('field').order('created_at')
+  return { rows: (data ?? []) as Attestation[], error: error ? signError(error) : '' }
 }

@@ -11,6 +11,7 @@ import { sertoFont, estrangeloFont } from '@/lib/syriacFonts'
 import { Field, ui } from '../components'
 import { StatusControl } from '../ogren/shared'
 import { MediaPanel } from '../Media'
+import { Attestations } from './Attestations'
 
 export type SourceOption = { id: string; label: string }
 
@@ -139,7 +140,11 @@ export function SignEditor({ sign, role, canPublish, sources, allSigns, onChange
       </section>
 
       <section className="card" style={ui.card}>
-        <h2 style={ui.h2}>Ad, okunuş ve ses</h2>
+        <h2 style={ui.h2}>Gösterilen ad, okunuş ve ses</h2>
+        <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: 0 }}>
+          Ekranda ve derste görünen değerler. Kaynaklı değer için aşağıdaki &quot;Kaynaklardaki değerler&quot; bölümünü kullanın;
+          orada &quot;Kullan&quot; denen değer buraya kendiliğinden yazılır.
+        </p>
         {locked && <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: 0 }}>İncelenmiş/yayımlanmış kaydı yalnız editör değiştirir.</p>}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
           {(['west', 'east'] as Tradition[]).map((t) => (
@@ -220,6 +225,8 @@ export function SignEditor({ sign, role, canPublish, sources, allSigns, onChange
           </div>
         )}
       </section>
+
+      <Attestations sign={sign} sources={sources} canWrite={canWrite && !locked} onApplied={onChanged} />
 
       <section className="card" style={ui.card}>
         <MediaPanel target={{ field: 'script_sign_id', id: sign.id }} role={role} title="Ses (Batı/Doğu ayrı kayıt)" />
