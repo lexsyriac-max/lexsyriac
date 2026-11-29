@@ -580,7 +580,7 @@ export function sourceError(e: { code?: string; message?: string } | null): stri
 // Medya (008): ses ve görsel — madde, anlam, form veya örneğe bağlı
 // ---------------------------------------------------------------------
 export type MediaKind = 'audio' | 'image'
-export type MediaTarget = { field: 'lexeme_id' | 'sense_id' | 'word_form_id' | 'example_id' | 'script_sign_id'; id: string }
+export type MediaTarget = { field: 'lexeme_id' | 'sense_id' | 'word_form_id' | 'example_id' | 'script_sign_id' | 'passage_line_id'; id: string }
 export type MediaRow = {
   id: string
   kind: MediaKind
@@ -776,7 +776,7 @@ export function learningError(e: { code?: string; message?: string } | null): st
 }
 
 // Kardeş kayıtların tamamını yeni sırayla yaz (tek işlem: lex.reorder)
-export async function reorder(table: 'unit' | 'lesson' | 'lesson_item' | 'exercise' | 'script_sign', ids: string[]): Promise<string> {
+export async function reorder(table: 'unit' | 'lesson' | 'lesson_item' | 'exercise' | 'script_sign' | 'passage_line', ids: string[]): Promise<string> {
   const { error } = await lexDb().rpc('reorder', { p_table: table, p_ids: ids })
   return error ? learningError(error) : ''
 }

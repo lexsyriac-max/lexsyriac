@@ -38,6 +38,7 @@ const NAV_GROUPS: NavGroup[] = [
   { label: 'Öğren', items: [
     { path: '/admin/lex/ogren', label: 'Üniteler ve dersler' },
     { path: '/admin/lex/alfabe', label: 'Alfabe' },
+    { path: '/admin/lex/metin', label: 'Metinler' },
   ]},
   { label: 'Ekip', items: [
     { path: '/admin/lex/ekip', label: 'Ekip', show: (v) => v.lexRole === 'admin' },
