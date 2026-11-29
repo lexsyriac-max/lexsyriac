@@ -28,9 +28,18 @@ export function sedraIdFromNote(note: string | null | undefined): number | null 
   return m ? Number(m[1]) : null
 }
 
+// SEDRA anlamlarında HTML var (<em>, <span…>); SQL'deki lex.sedra_clean ile aynı kural
+export function sedraClean(t: string): string {
+  return t.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+}
+
 export async function searchSedra(q: string, limit = 30): Promise<{ rows: SedraCandidate[]; error: string }> {
   const { data, error } = await lexDb().rpc('sedra_candidates', { p_query: q.trim(), p_limit: limit })
-  return { rows: (data ?? []) as SedraCandidate[], error: error ? explainError(error) : '' }
+  const rows = ((data ?? []) as SedraCandidate[]).map((c) => ({
+    ...c, glosses: (c.glosses ?? []).map(sedraClean).filter(Boolean),
+  }))
+  return { rows, error: error ? explainError(error) : '' }
 }
 
 export async function promoteSedra(sedraId: number, pos?: string | null): Promise<{ id: string | null; error: string }> {
