@@ -31,6 +31,7 @@ const NAV_GROUPS: NavGroup[] = [
     { path: '/admin/lex/inceleme', label: 'İnceleme kuyruğu' },
     { path: '/admin/lex/kategori', label: 'Kategoriler' },
     { path: '/admin/lex/kaynak', label: 'Kaynaklar' },
+    { path: '/admin/lex/sedra', label: 'SEDRA aktarımı', show: (v) => v.lexRole === 'admin' },
   ]},
   { label: 'Dilbilgisi', items: [
     { path: '/admin/lex/dilbilgisi', label: 'Konular' },
