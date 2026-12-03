@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/apiAuth'
 import { createClient } from '@/lib/supabase'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -53,6 +54,9 @@ function explainError(meta: any, expected: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   const supabase = await createClient()
 
   try {

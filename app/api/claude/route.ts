@@ -1,6 +1,10 @@
+import { requireUser } from '@/lib/apiAuth'
 import { NextResponse } from 'next/server'
 
 export async function POST(req: Request) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   try {
     const body = await req.json()
     const prompt = body?.prompt

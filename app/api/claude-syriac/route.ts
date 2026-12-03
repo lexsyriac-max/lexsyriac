@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/apiAuth'
 import { NextRequest, NextResponse } from 'next/server'
 
 type SyriacLookupResponse = {
@@ -193,6 +194,9 @@ English word: ${english}`,
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   try {
     const body = await req.json()
     const english = clean(body?.english)

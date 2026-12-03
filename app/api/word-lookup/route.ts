@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/apiAuth'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
@@ -132,6 +133,9 @@ async function fromSedra(syriac: string) {
 
 /* ---------------- MAIN ---------------- */
 export async function POST(req: NextRequest) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   try {
     const supabase = await getSupabase()
     const body = await req.json()

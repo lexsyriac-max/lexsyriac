@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/apiAuth'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase'
 
@@ -5,6 +6,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   const supabase = await createClient()
   const { id } = await params
 
@@ -39,6 +43,9 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   const supabase = await createClient()
   const { id } = await params
 

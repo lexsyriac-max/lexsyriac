@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/apiAuth'
 import { NextRequest, NextResponse } from 'next/server'
 
 async function callRuleEngine(baseUrl: string, payload: any) {
@@ -23,6 +24,9 @@ function normalizeVerb(verb: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireUser()
+  if (denied) return denied
+
   try {
     const body = await req.json()
 
