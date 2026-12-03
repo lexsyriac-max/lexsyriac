@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import {
-  lexDb, sourceError, SIGLUM_RE, SOURCE_KIND_LABEL, LICENSE_LABEL, SCRIPT_LABEL, OPEN_LICENSES,
+  lexDb, sourceError, SIGLUM_RE, SOURCE_KIND_LABEL, LICENSE_LABEL, SOURCE_LICENSES, SCRIPT_LABEL, OPEN_LICENSES,
   type SourceWork, type SourceKind, type LicenseKind,
 } from '@/lib/lex'
 import { Field, ui } from '../../components'
@@ -94,7 +94,7 @@ export function SourceForm({ source, varieties, locked, onSaved }: {
         </Field>
         <Field label="Lisans">
           <select className="input" value={d.license} disabled={locked} onChange={(e) => set('license', e.target.value as LicenseKind)}>
-            {(Object.keys(LICENSE_LABEL) as LicenseKind[]).map((k) => <option key={k} value={k}>{LICENSE_LABEL[k]}</option>)}
+            {SOURCE_LICENSES.map((k) => <option key={k} value={k}>{LICENSE_LABEL[k]}</option>)}
           </select>
         </Field>
         {input('license_note', 'Lisans notu', 'izin veren, tarih, koşul…')}

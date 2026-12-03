@@ -398,6 +398,7 @@ export async function saveExample(lexemeId: string, d: ExampleDraft): Promise<{ 
 // ---------------------------------------------------------------------
 export type SourceKind = 'dictionary' | 'grammar' | 'manuscript' | 'printed_text' | 'corpus' | 'course_material'
 export type LicenseKind = 'public_domain' | 'open_license' | 'permission_granted' | 'licensed_restricted' | 'unknown'
+  | 'own_work' | 'ai_generated'
 
 export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
   dictionary: 'Sözlük',
@@ -413,7 +414,11 @@ export const LICENSE_LABEL: Record<LicenseKind, string> = {
   permission_granted: 'İzin alındı',
   licensed_restricted: 'Lisanslı (kısıtlı)',
   unknown: 'Bilinmiyor',
+  own_work: 'Kendi emeğimiz',
+  ai_generated: 'Yapay zekâ üretimi',
 }
+// Kaynak eserler için seçilebilen lisanslar (kendi emeği / yapay zekâ yalnız medyada)
+export const SOURCE_LICENSES: LicenseKind[] = ['public_domain', 'open_license', 'permission_granted', 'licensed_restricted', 'unknown']
 // Bu lisanslarda yayımlanmış sayfa görseli ziyaretçiye açılır (lex.page_image_public)
 export const OPEN_LICENSES: LicenseKind[] = ['public_domain', 'open_license', 'permission_granted']
 export const SCRIPT_LABEL: Record<string, string> = {
@@ -589,12 +594,15 @@ export type MediaRow = {
   vocalization: 'west' | 'east' | null
   speaker: string | null
   license: LicenseKind
+  license_name: string | null
   credit: string | null
+  source_url: string | null
   source_note: string | null
+  origin: 'human' | 'ai' | 'import'
   status: Status
   created_at: string
 }
-export const MEDIA_SELECT = 'id,kind,storage_path,vocalization,speaker,license,credit,source_note,status,created_at'
+export const MEDIA_SELECT = 'id,kind,storage_path,vocalization,speaker,license,license_name,credit,source_url,source_note,origin,status,created_at'
 export const MEDIA_BUCKET = 'lex-media'
 export const MEDIA_MAX_BYTES = 25 * 1024 * 1024
 export const VOCALIZATION_LABEL: Record<'west' | 'east', string> = { west: 'Batı okunuşu', east: 'Doğu okunuşu' }
@@ -635,8 +643,26 @@ export type MediaMeta = {
   vocalization: '' | 'west' | 'east'
   speaker: string
   license: LicenseKind
+  license_name: string
   credit: string
+  source_url: string
   source_note: string
+}
+
+// Medya lisans seçenekleri (013d), sırası ekranda gösterim sırası
+export const MEDIA_LICENSES: LicenseKind[] = [
+  'own_work', 'public_domain', 'open_license', 'ai_generated', 'permission_granted', 'licensed_restricted', 'unknown',
+]
+// Lisans seçilince gösterilen uyarı. Yayın kuralı veritabanında (lex.tg_media_license):
+// kural tutmazsa medya yayımlanamaz.
+export const MEDIA_LICENSE_HINT: Record<LicenseKind, { level: 'ok' | 'warn' | 'stop'; text: string }> = {
+  own_work: { level: 'ok', text: 'Ekibin kendi çektiği, çizdiği ya da kaydettiği dosya. "Emek / kaynak" alanına hazırlayanın adını yazın. Başkasının fotoğrafını, kitap sayfasını ya da internetten indirilmiş görseli kendi emeğimiz diye işaretlemeyin.' },
+  public_domain: { level: 'ok', text: 'Telif süresi dolmuş ya da sahibinin kamuya bıraktığı eser (CC0 dahil). Kaynak adresini ya da kaynak notunu yazın; "internette buldum" kamu malı demek değildir.' },
+  open_license: { level: 'warn', text: 'Yalnız CC BY ve CC BY-SA kabul edilir: lisans adını (ör. CC BY-SA 4.0) ve yazarı yazın, atıf zorunludur. NC (ticari olmayan) ve ND (türetilemez) lisanslar yayımlanamaz: site eğitim amaçlı ve kalıcı olacağı için ileride sorun çıkarabilir.' },
+  ai_generated: { level: 'warn', text: 'Yalnız görsel (yapay zekâ sesi kabul edilmez). Kaynak notuna aracı ve istemi yazın. Aracın kullanım koşulları yayımlamaya izin vermeli. Gerçek bir kişiyi, tanınmış bir eseri, karakteri, logoyu ya da markayı taklit eden görsel yüklemeyin. Birçok ülkede yapay zekâ görseli telif korumasına girmez; bu, başkasının hakkını çiğneme riskini ortadan kaldırmaz.' },
+  permission_granted: { level: 'warn', text: 'Hak sahibinden yazılı izin alınmış olmalı. Kaynak notuna kimden, ne zaman ve hangi kullanım için izin alındığını yazın; izin yazısını saklayın.' },
+  licensed_restricted: { level: 'stop', text: 'Kısıtlı lisanslı dosya yalnız ekip içi kullanım içindir; yayımlanamaz.' },
+  unknown: { level: 'stop', text: 'Lisansı bilinmeyen dosya yayımlanamaz. Lisansı öğrenince değiştirin.' },
 }
 
 // Önce dosya (<tür>/<id>.<uzantı>), sonra kayıt. Kayıt yazılamazsa dosya kovada
@@ -656,7 +682,9 @@ export async function addMedia(t: MediaTarget, f: Blob, meta: MediaMeta, name = 
     vocalization: kind === 'audio' ? meta.vocalization || null : null,
     speaker: meta.speaker.trim() || null,
     license: meta.license,
+    license_name: meta.license_name.trim() || null,
     credit: meta.credit.trim() || null,
+    source_url: meta.source_url.trim() || null,
     source_note: meta.source_note.trim() || null,
   }).select(MEDIA_SELECT).single()
   if (error) return { error: `${name}: ${explainError(error)}` }

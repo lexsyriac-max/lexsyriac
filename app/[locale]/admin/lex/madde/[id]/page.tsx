@@ -16,6 +16,12 @@ import { Dictionaries } from './Dictionaries'
 import { MediaPanel } from '../../Media'
 import { sedraAttribution, sedraLexemeUrl } from '@/lib/lexSedra'
 
+// Görsel araması için İngilizce anlamdan sade bir kelime: ilk karşılık, "to " ve ayraç içi atılır
+function imageHint(en: string): string {
+  const first = splitGloss(en)[0] ?? ''
+  return first.replace(/\([^)]*\)/g, ' ').replace(/^to\s+/i, '').replace(/\s+/g, ' ').trim().slice(0, 80)
+}
+
 type SenseDraft = {
   key: string
   id?: string
@@ -291,7 +297,8 @@ export default function LexemeEditPage() {
           {!isNew && role && (
             <section className="card" style={card}>
               <h2 style={{ ...h2, marginBottom: 0 }}>Madde sesi ve görseli</h2>
-              <MediaPanel target={{ field: 'lexeme_id', id }} role={role} title="Okunuş ve resim (madde başı)" locked={locked} />
+              <MediaPanel target={{ field: 'lexeme_id', id }} role={role} title="Okunuş ve resim (madde başı)" locked={locked}
+                searchHint={imageHint(senses[0]?.glosses.en ?? '')} />
             </section>
           )}
 
@@ -327,7 +334,8 @@ export default function LexemeEditPage() {
                   </Field>
                 </div>
                 {s.id && role && <SenseCategories senseId={s.id} categories={categories} locked={locked} />}
-                {s.id && role && <MediaPanel target={{ field: 'sense_id', id: s.id }} role={role} title="Bu anlamın sesi / görseli" locked={locked} />}
+                {s.id && role && <MediaPanel target={{ field: 'sense_id', id: s.id }} role={role} title="Bu anlamın sesi / görseli" locked={locked}
+                  searchHint={imageHint(s.glosses.en)} />}
               </div>
             ))}
             <button type="button" className="btn btn-sm btn-secondary" style={{ marginTop: '1rem' }}
