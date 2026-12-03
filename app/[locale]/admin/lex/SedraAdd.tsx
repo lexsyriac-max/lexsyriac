@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { POS_LABEL } from '@/lib/lex'
 import {
-  searchSedra, promoteSedra, promoteSedraMany, sedraLexemeUrl, type SedraCandidate,
+  searchSedraIn, promoteSedra, promoteSedraMany, sedraLexemeUrl, SEDRA_SEARCH_LANGS,
+  type SedraCandidate, type SedraSearchLang,
 } from '@/lib/lexSedra'
 import { Syr, ui } from './components'
 
@@ -14,6 +15,8 @@ export function SedraAdd({ locale, canWrite }: { locale: string; canWrite: boole
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
+  const [lang, setLang] = useState<SedraSearchLang>('auto')
+  const [terms, setTerms] = useState<string[]>([])
   const [rows, setRows] = useState<SedraCandidate[]>([])
   const [searched, setSearched] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -27,10 +30,11 @@ export function SedraAdd({ locale, canWrite }: { locale: string; canWrite: boole
     e?.preventDefault()
     if (!q.trim()) return
     setLoading(true); setError(''); setMsg('')
-    const r = await searchSedra(q, 50)
+    const r = await searchSedraIn(q, lang, 50)
     setLoading(false)
     setSearched(true)
     setRows(r.rows)
+    setTerms(r.terms)
     setPicked([])
     if (r.error) setError(r.error)
   }
@@ -78,16 +82,28 @@ export function SedraAdd({ locale, canWrite }: { locale: string; canWrite: boole
       {open && (
         <div style={{ marginTop: '1rem' }}>
           <form onSubmit={search} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <select className="input" style={{ flex: '0 0 auto', minWidth: 170 }} value={lang}
+              aria-label="Arama dili" onChange={(e) => { setLang(e.target.value as SedraSearchLang); setTerms([]) }}>
+              {SEDRA_SEARCH_LANGS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </select>
             <input
               className="input"
               style={{ flex: '1 1 320px' }}
-              placeholder="Süryanice (harekeli/harekesiz, baştan eşleşir) ya da İngilizce anlam"
+              placeholder={lang === 'auto' ? 'Süryanice (harekeli/harekesiz, baştan eşleşir) ya da İngilizce anlam'
+                : lang === 'fr' ? 'Fransızca anlam (SEDRA: Costaz)' : lang === 'tr' ? 'Türkçe kelime' : 'Almanca kelime'}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
             <button className="btn btn-primary" type="submit" disabled={loading || !q.trim()}>{loading ? 'Aranıyor…' : 'Ara'}</button>
           </form>
 
+          {(lang === 'tr' || lang === 'de') && (
+            <p style={{ ...note, marginTop: '0.5rem' }}>
+              {terms.length
+                ? <>Yapay zekânın önerdiği İngilizce karşılıklarla arandı: <strong>{terms.join(', ')}</strong>. Doğru adayı SEDRA anlamlarına bakarak seçin; çeviri kaydedilmez.</>
+                : 'Kelime yapay zekâyla İngilizce karşılıklara çevrilir, arama onlarla yapılır. Çeviri kaynak değildir, kaydedilmez.'}
+            </p>
+          )}
           {error && <p style={{ color: 'var(--color-danger)', fontSize: '0.85rem' }}>{error}</p>}
           {msg && <p style={{ color: 'var(--color-success)', fontSize: '0.85rem' }}>{msg}</p>}
 
@@ -148,6 +164,10 @@ export function SedraAdd({ locale, canWrite }: { locale: string; canWrite: boole
                         <td style={ui.td}>{c.root ? <Syr size="1rem">{c.root}</Syr> : '—'}</td>
                         <td style={{ ...ui.td, maxWidth: 320 }}>
                           {c.glosses.length ? c.glosses.slice(0, 4).join('; ') + (c.glosses.length > 4 ? ` (+${c.glosses.length - 4})` : '') : <span style={note}>İngilizce anlam yok</span>}
+                          {c.other_glosses && c.other_glosses.length > 0 && (
+                            <div style={note}>FR: {c.other_glosses.slice(0, 4).join('; ')}{c.other_glosses.length > 4 ? ` (+${c.other_glosses.length - 4})` : ''}</div>
+                          )}
+                          {c.via && <div style={note}>↳ “{c.via}” ile bulundu</div>}
                         </td>
                         <td style={ui.td}>
                           {c.word_count}
