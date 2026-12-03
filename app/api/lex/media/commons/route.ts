@@ -16,6 +16,8 @@ const UA = 'LexSyriac/1.0 (https://lexsyriac.com; lexsyriac@gmail.com)'
 const MAX_QUERY = 80
 const MAX_BYTES = 25 * 1024 * 1024
 const IMPORT_WIDTH = 1280
+// Commons dosya sunucuları (küçük resimler thumb.wikimedia.org'dan da gelir)
+const FILE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org']
 const FIELDS = ['lexeme_id', 'sense_id', 'word_form_id', 'example_id', 'script_sign_id', 'passage_line_id'] as const
 type Field = (typeof FIELDS)[number]
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -96,7 +98,7 @@ async function commons(params: Record<string, string>): Promise<Page[]> {
 }
 
 // Commons'un "yazar yok" yer tutucusu yazar sayılmaz
-const NO_AUTHOR_RE = /no machine-readable author|unknown author/i
+const NO_AUTHOR_RE = /no machine-readable|unknown author/i
 // Commons'ta güvenli arama yok: öğrencilere açık bir sözlük için açıkça uygunsuz
 // adlı/açıklamalı sonuçlar elenir (kaba süzgeç; asıl denetim ekipte)
 const UNSAFE_RE = /\b(nude|nudes|nudity|naked|nsfw|porn\w*|erotic\w*|sex|sexual|topless|genital\w*|penis|vagina|breasts?|gore|corpse)\b/i
@@ -160,10 +162,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Kaynak adresi beklenen biçimde değil.' }, { status: 422 })
   }
 
-  // Dosyayı indir: yalnız upload.wikimedia.org, en çok 25 MB, JPEG/PNG/WebP
+  // Dosyayı indir: yalnız Wikimedia dosya sunucuları, en çok 25 MB, JPEG/PNG/WebP
   let src: URL
   try { src = new URL(info.thumb) } catch { return NextResponse.json({ error: 'Görsel adresi geçersiz.' }, { status: 422 }) }
-  if (src.protocol !== 'https:' || src.hostname !== 'upload.wikimedia.org') {
+  if (src.protocol !== 'https:' || !FILE_HOSTS.includes(src.hostname)) {
     return NextResponse.json({ error: 'Görsel beklenmeyen bir adresten geliyor.' }, { status: 422 })
   }
   let bytes: ArrayBuffer, mime: string
