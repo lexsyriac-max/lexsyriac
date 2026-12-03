@@ -68,7 +68,8 @@ function describe(p: Page) {
   const ii = p.imageinfo?.[0]
   const m = ii?.extmetadata ?? {}
   const licenseName = plain(m.LicenseShortName?.value, 80)
-  const author = plain(m.Artist?.value) || plain(m.Credit?.value)
+  const author = [plain(m.Artist?.value), plain(m.Credit?.value)]
+    .find((x) => x && !NO_AUTHOR_RE.test(x)) ?? ''
   return {
     title: p.title ?? '',
     thumb: ii?.thumburl ?? '',
@@ -94,6 +95,14 @@ async function commons(params: Record<string, string>): Promise<Page[]> {
   return data.query?.pages ?? []
 }
 
+// Commons'un "yazar yok" yer tutucusu yazar sayılmaz
+const NO_AUTHOR_RE = /no machine-readable author|unknown author/i
+// Commons'ta güvenli arama yok: öğrencilere açık bir sözlük için açıkça uygunsuz
+// adlı/açıklamalı sonuçlar elenir (kaba süzgeç; asıl denetim ekipte)
+const UNSAFE_RE = /\b(nude|nudes|nudity|naked|nsfw|porn\w*|erotic\w*|sex|sexual|topless|genital\w*|penis|vagina|breasts?|gore|corpse)\b/i
+const unsafe = (r: { title: string; description: string; author: string }) =>
+  UNSAFE_RE.test(`${r.title} ${r.description} ${r.author}`)
+
 const META_FILTER = 'LicenseShortName|LicenseUrl|Artist|Credit|ImageDescription'
 
 export async function GET(req: NextRequest) {
@@ -108,7 +117,7 @@ export async function GET(req: NextRequest) {
       prop: 'imageinfo', iiprop: 'url|mime|size|extmetadata', iiurlwidth: '320',
       iiextmetadatafilter: META_FILTER, iiextmetadatalanguage: 'en',
     })
-    const results = pages.map(describe).filter((r) => r.thumb && r.title)
+    const results = pages.map(describe).filter((r) => r.thumb && r.title && !unsafe(r))
     return NextResponse.json({ results })
   } catch (e) {
     return NextResponse.json({ error: `Wikimedia Commons'a ulaşılamadı: ${(e as Error).message}` }, { status: 502 })
@@ -140,6 +149,7 @@ export async function POST(req: Request) {
   } catch (e) {
     return NextResponse.json({ error: `Wikimedia Commons'a ulaşılamadı: ${(e as Error).message}` }, { status: 502 })
   }
+  if (unsafe(info)) return NextResponse.json({ error: 'Bu görsel uygunsuz içerik süzgecine takıldı.' }, { status: 422 })
   if (!info.license) {
     return NextResponse.json({ error: `Bu lisans kabul edilmiyor: ${info.licenseName || 'belirtilmemiş'}` }, { status: 422 })
   }
